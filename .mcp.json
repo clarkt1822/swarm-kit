@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "swarm-logs": {
+      "command": "python",
+      "args": ["tools/swarm_logs_mcp.py"]
+    }
+  }
+}

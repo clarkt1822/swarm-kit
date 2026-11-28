@@ -1,0 +1,8 @@
+logs/*.jsonl
+logs/.pushed.json
+logs/.push.lock
+swarm.env
+__pycache__/
+vault.path
+*.lnk
+Claude outputs/

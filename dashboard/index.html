@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Swarm Inspector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: night-shift mission control for an AI dev team; exact, glowing, quiet
+   IDEA: a star chart of agents, the Architect as the sun, swarms as orbiting systems
+   PICTURE: a live 3D scene you can spin; light pulses travel every handoff
+   COLOUR and TYPE: deep space ground, cyan signal, one hot pink for live and critical; Space Grotesk + Inter
+   LAYOUT: HUD stats strip, full-width 3D stage with glass controls, detail and log beside, work orders below */
+:root{color-scheme:dark;--bg:#030a10;--bg2:#06141d;--panel:rgba(9,26,37,.78);--line:#123a4c;--ink:#dcf7ff;--mut:#7ea6b6;--cy:#35e0ff;--info:#8b9cff;--ok:#35e0ff;--warn:#ffc247;--hot:#ff2e7e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#0b2a3a 0,transparent 60%),var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:'Space Grotesk',sans-serif;font-weight:500;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:20px;margin-bottom:6px}
+.band{padding:clamp(18px,3vw,32px) max(4vw,14px)}.band+.band{padding-top:0}
+.wrap{max-width:1320px;margin:0 auto}
+.sub{color:var(--mut);margin:8px 0 0;max-width:72ch}
+.note{font-size:13px;color:var(--mut);margin:8px 0 0}
+.live{display:inline-flex;align-items:center;gap:8px}.live i{width:8px;height:8px;border-radius:50%;background:var(--mut)}.live.on i{background:var(--hot);box-shadow:0 0 10px var(--hot)}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:18px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.stat b{display:block;font:500 clamp(20px,2.6vw,28px)/1.1 'Space Grotesk',sans-serif;white-space:nowrap;color:var(--cy)}
+.stat span{font-size:13px;color:var(--mut)}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;margin-top:14px}
+.side{display:grid;gap:14px;align-content:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;backdrop-filter:blur(8px)}
+.stage{position:relative;height:clamp(440px,68vh,740px);border-radius:16px;overflow:hidden;border:1px solid var(--line);background:radial-gradient(circle at 50% 45%,#0a2433 0,#030a10 70%);touch-action:none;cursor:grab}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.labels{position:absolute;inset:0;pointer-events:none}
+.lab{position:absolute;transform:translate(-50%,0);font:500 13px 'Space Grotesk',sans-serif;color:var(--ink);white-space:nowrap;text-shadow:0 0 6px #000,0 0 2px #000;padding-top:4px}
+.lab small{display:block;text-align:center;color:var(--mut);font:13px Inter,sans-serif}
+.lab.sel{color:var(--hot)}
+.hud{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px;border-radius:12px;background:rgba(3,12,18,.72);border:1px solid var(--line);backdrop-filter:blur(6px)}
+.now{position:absolute;left:14px;top:12px;right:14px;font:500 15px 'Space Grotesk',sans-serif;text-shadow:0 0 8px #000;pointer-events:none}
+.now small{display:block;color:var(--mut);font:13px Inter,sans-serif}
+.legend{position:absolute;right:14px;top:12px;display:grid;gap:2px;font-size:13px;color:var(--mut);text-align:right;pointer-events:none}
+.legend span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--c);box-shadow:0 0 8px var(--c)}
+button{font:600 14px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#0a1f2b;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--cy);color:#02141c;border-color:var(--cy)}
+button.go{background:var(--hot);border-color:var(--hot);color:#fff;min-width:84px}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+input[type=range]{flex:1 1 140px;accent-color:var(--hot);min-height:44px}
+.log,.mini{list-style:none;margin:0;padding:0}
+.log{max-height:340px;overflow:auto}
+.log li{padding:8px 0;border-top:1px solid var(--line);font-size:14px;cursor:pointer}
+.log li small,.mini li{color:var(--mut);display:block;font-size:13px}.mini li{padding:4px 0}
+.sev{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--info);box-shadow:0 0 6px currentColor}
+.sev.ok{background:var(--ok)}.sev.warn{background:var(--warn)}.sev.crit{background:var(--hot)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:12px 0;font-size:14px}.kv span{color:var(--mut)}.kv b{text-align:right;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips button{min-height:36px;padding:0 10px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}th{font-size:13px;color:var(--mut);font-weight:600}
+.bar{height:6px;border-radius:3px;background:#0d2a38;overflow:hidden;min-width:80px}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--cy),#8b9cff);box-shadow:0 0 8px var(--cy);transition:width .4s}
+.done .bar i{background:var(--hot);box-shadow:0 0 8px var(--hot)}
+textarea{width:100%;min-height:150px;font:14px/1.4 ui-monospace,Menlo,monospace;padding:10px;border-radius:10px;border:1px solid var(--line);background:#02090e;color:var(--ink)}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+code{overflow-wrap:anywhere;color:var(--cy)}
+[hidden]{display:none!important}.bar2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.bar2 label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mut)}select{min-height:44px;font:16px Inter,sans-serif;background:#0a1f2b;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:0 10px;max-width:60vw}
+.nogl{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);padding:20px;text-align:center}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+@media(max-width:1000px){.main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats .stat:last-child{grid-column:1/-1}.legend{display:none}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["notifications"]}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head><body>
+<section class="band"><div class="wrap">
+<h1>Swarm Inspector</h1>
+<p class="sub">The Architect recalls from the vault and issues work orders. Backend and frontend swarms build, test, audit and document them. The Inspector reviews the logs and writes lessons back. ChatGPT hands off through the vault.</p>
+<p class="note live" id="mode"><i></i><span>Sample run with simulated data.</span></p>
+<div class="bar2"><label id="projWrap" hidden>Project <select id="proj"></select></label><button id="alerts" hidden>Turn on alerts</button><button id="install" class="go" hidden>Install as desktop app</button></div>
+<div class="stats">
+<div class="stat"><b id="sWo">0 / 0</b><span>Work orders done</span></div>
+<div class="stat"><b id="sTok">0</b><span>Tokens spent</span></div>
+<div class="stat"><b id="sEv">0</b><span>Events</span></div>
+<div class="stat"><b id="sWarn">0</b><span>Warnings and critical</span></div>
+<div class="stat"><b id="sVault">0</b><span>Vault reads and writes</span></div>
+</div>
+<div class="main">
+<div class="stage" id="stage">
+<div class="labels" id="labels"></div>
+<div class="now" id="now"></div>
+<div class="legend"><span style="--c:var(--info)">Info</span><span style="--c:var(--ok)">Passed</span><span style="--c:var(--warn)">Warning</span><span style="--c:var(--hot)">Critical or live</span></div>
+<div class="hud">
+<button id="play" class="go" aria-pressed="false">Play</button>
+<button id="stepb">Step</button>
+<button data-sp="1" aria-pressed="true">1x</button><button data-sp="2" aria-pressed="false">2x</button><button data-sp="5" aria-pressed="false">5x</button>
+<button id="orbit" aria-pressed="true">Orbit</button>
+<input id="scrub" type="range" min="0" value="0" aria-label="Timeline">
+</div>
+</div>
+<div class="side">
+<div class="card" id="det"></div>
+<div class="card"><h2>Event log</h2>
+<div class="chips" id="chips"><button data-f="info" aria-pressed="true">Info</button><button data-f="ok" aria-pressed="true">Passed</button><button data-f="warn" aria-pressed="true">Warning</button><button data-f="crit" aria-pressed="true">Critical</button></div>
+<ul class="log" id="log"></ul></div>
+</div>
+</div>
+<p class="note">Drag to spin, pinch or scroll to zoom, tap a node for detail.</p>
+</div></section>
+<section class="band"><div class="wrap card">
+<h2>Work orders</h2>
+<table class="stack"><thead><tr><th>Order</th><th>Task</th><th>Swarm</th><th>Progress</th><th>Stage</th></tr></thead><tbody id="wo"></tbody></table>
+<p class="note">Each work order's furthest stage: issued, build, test, security, QA, docs, reviewed.</p>
+</div></section>
+<section class="band"><div class="wrap card">
+<details><summary>Load your own swarm log (JSON)</summary>
+<p class="sub">Paste an array of events. Node ids: <code>arch, insp, vault, gpt, be, fe, be-build, be-test, be-sec, be-qa, be-docs, fe-build, fe-test, fe-sec, fe-qa, fe-docs</code>. Fields: from, to, sev (info, ok, warn, crit), msg, wo, tok, stage (0 to 7), dt (seconds since previous event).</p>
+<textarea id="js" spellcheck="false">[
+ {"from":"gpt","to":"vault","sev":"info","msg":"ChatGPT handoff: market research","wo":"WO-1","stage":0,"dt":5},
+ {"from":"vault","to":"arch","sev":"info","msg":"Recalled 3 notes","wo":"WO-1","tok":400,"stage":0,"dt":5},
+ {"from":"arch","to":"be","sev":"info","msg":"WO-1 issued: health check endpoint","wo":"WO-1","tok":1200,"stage":1,"dt":5},
+ {"from":"be-build","to":"be","sev":"ok","msg":"Build complete","wo":"WO-1","tok":6400,"stage":2,"dt":40},
+ {"from":"insp","to":"arch","sev":"ok","msg":"Review clean","wo":"WO-1","tok":1500,"stage":7,"dt":20}
+]</textarea>
+<div class="hud" style="position:static;margin-top:10px"><button id="load" class="go">Load</button><button id="reset">Back to sample run</button><span id="err" class="note" style="margin:0"></span></div>
+</details>
+</div></section>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const NODES=[
+{id:'arch',name:'Architect',short:'ARCH',model:'Opus',role:'Writes design docs and work orders, recalling past work from the Obsidian vault.',kind:'core'},
+{id:'insp',name:'Inspector',short:'INSP',model:'Opus',role:'Reads swarm logs over MCP, reviews the repo, and writes lessons to the vault and lessons file.',kind:'core'},
+{id:'vault',name:'Obsidian vault',short:'VAULT',model:'Memory',role:'Long-term memory shared by Claude, the agents and ChatGPT.',kind:'mem'},
+{id:'gpt',name:'ChatGPT',short:'GPT',model:'External',role:'Writes research and handoffs into the vault; the Architect picks them up.',kind:'ext'},
+{id:'be',name:'Backend swarm',short:'BE',model:'Coordinator',role:'Routes backend work orders through its workers.',kind:'hub'},
+{id:'fe',name:'Frontend swarm',short:'FE',model:'Coordinator',role:'Routes frontend work orders through its workers.',kind:'hub'}];
+const ROLES=[['build','Builder','B','Sonnet','Writes the code for the work order.'],['test','Tester','T','Haiku','Writes and runs the tests.'],['sec','Security','S','Haiku','Audits for secrets, injection and unsafe dependencies.'],['qa','QA','Q','Haiku','Checks the result against the acceptance criteria.'],['docs','Docs','D','Haiku','Updates the README and API docs.']];
+for(const h of['be','fe'])for(const r of ROLES)NODES.push({id:h+'-'+r[0],hub:h,label:r[1],name:(h==='be'?'Backend ':'Frontend ')+r[1].toLowerCase(),short:r[2],model:r[3],role:r[4],kind:'worker'});
+const N=Object.fromEntries(NODES.map(n=>[n.id,n]));
+const WOLIST=[['WO-101','be','Auth API endpoints'],['WO-102','fe','Login screen'],['WO-103','be','Orders data model'],['WO-104','fe','Dashboard charts'],['WO-105','be','Rate limiting'],['WO-106','fe','Settings page']];
+const TASKS=Object.fromEntries(WOLIST.map(w=>[w[0],w[2]]));
+const STAGES=['Queued','Issued','Build','Test','Security','QA','Docs','Reviewed'];
+const LESSONS=[['ok','Review clean, merged'],['warn','Lesson: add input schemas to work orders'],['ok','Review clean, no follow-ups'],['warn','Lesson: builder over-reasons on small tasks'],['warn','Lesson: cover error paths in tests'],['ok','Review clean, merged']];
+function genWO(wo,h,task,i){
+ const w=r=>h+'-'+r,ev=[],e=(from,to,sev,msg,tok,stage)=>ev.push({from,to,sev,msg,tok,wo,stage});
+ if(i%3===1)e('gpt','vault','info',`ChatGPT handoff: research brief for ${wo}`,0,0);
+ e('vault','arch','info',`${wo}: recalled ${2+~~(rnd()*4)} notes from the vault`,600,0);
+ e('arch',h,'info',`${wo} issued: ${task}`,1800,1);
+ e(h,w('build'),'info',`${wo} assigned to builder`,300,1);
+ e(w('build'),w('test'),'ok',`${wo} built, ${2+~~(rnd()*6)} files changed`,9000+~~(rnd()*9000),2);
+ if(rnd()<.45){e(w('test'),w('build'),'warn',`${wo}: ${1+~~(rnd()*3)} tests failing, sent back`,2500,3);e(w('build'),w('test'),'ok',`${wo}: fix pushed`,4200,3)}
+ e(w('test'),w('sec'),'ok',`${wo}: ${12+~~(rnd()*30)} tests pass`,3000,3);
+ if(rnd()<.35){e(w('sec'),w('build'),'crit',`${wo}: unvalidated input found`,2200,4);e(w('build'),w('sec'),'ok',`${wo}: input validation added`,3500,4)}
+ e(w('sec'),w('qa'),'ok',`${wo}: no security findings`,2000,4);
+ e(w('qa'),w('docs'),'ok',`${wo}: acceptance criteria met`,2400,5);
+ e(w('docs'),'insp','info',`${wo}: docs updated, logs shipped`,1500,6);
+ const L=LESSONS[i%LESSONS.length];e('insp','arch',L[0],`${wo}: ${L[1]}`,2600,7);
+ if(L[0]==='warn')e('insp','vault','info',`${wo}: lesson saved to the vault`,300,7);
+ return ev}
+function build(){seed=11;const be=[],fe=[];WOLIST.forEach(([wo,h,t],i)=>(h==='be'?be:fe).push(...genWO(wo,h,t,i)));const out=[];let t=0;while(be.length||fe.length){const src=!fe.length||(be.length&&rnd()<.5)?be:fe;const e=src.shift();t+=4+~~(rnd()*30);e.t=t;out.push(e)}return out}
+let EV=build(),idx=0,speed=1,sel='arch',timer=0,pulses=[];
+const filt=new Set(['info','ok','warn','crit']);
+const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fmt=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':String(n);
+const tm=t=>String(~~(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+const woIds=()=>[...new Set(EV.map(e=>e.wo))].filter(w=>w!=='None');
+function swarmOf(w){for(const e of EV){if(e.wo!==w)continue;for(const id of[e.to,e.from]){if(id==='be'||id==='fe')return id;if(N[id].hub)return N[id].hub}}return''}
+function stateAt(i){const last={},wo={};let tok=0,warn=0,vault=0;for(let k=0;k<i;k++){const e=EV[k];tok+=e.tok;if(e.sev==='warn'||e.sev==='crit')warn++;if(e.from==='vault'||e.to==='vault')vault++;last[e.to]=last[e.to]||'info';last[e.from]=e.sev;wo[e.wo]=Math.max(wo[e.wo]||0,e.stage)}return{last,wo,tok,warn,vault}}
+
+/* ---------- 3D scene ---------- */
+const stage=$('#stage'),labelsEl=$('#labels');
+const COL={idle:0x4d7487,info:0x8b9cff,ok:0x35e0ff,warn:0xffc247,crit:0xff2e7e};
+const POS={arch:[0,.6,0],insp:[0,-3.8,3.4],vault:[0,4.4,-2.6],gpt:[-5.4,5.2,-4.6],be:[-7,-.8,.6],fe:[7,-.8,-.6]};
+for(const h of['be','fe'])NODES.filter(n=>n.hub===h).forEach((n,i)=>{const a=i/5*Math.PI*2+(h==='fe'?.6:0),r=2.9,c=POS[h];POS[n.id]=[c[0]+r*Math.cos(a),c[1]+r*Math.sin(a)*.5-.2,c[2]+r*Math.sin(a)]});
+const SIZE={core:.85,mem:.7,ext:.6,hub:.62,worker:.36};
+const EDGES=[['arch','be'],['arch','fe'],['vault','arch'],['gpt','vault'],['insp','vault'],['be-docs','insp'],['fe-docs','insp'],['insp','arch','fb'],...NODES.filter(n=>n.hub).map(n=>[n.hub,n.id])];
+let gl=null;
+if(window.THREE){try{gl=initGL()}catch(e){gl=null}}
+if(!gl)stage.insertAdjacentHTML('afterbegin','<div class="nogl">The 3D view needs WebGL, which this browser has turned off. The log and work orders below still update.</div>');
+function glowTex(){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.25,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)}
+function initGL(){
+ const T=THREE,renderer=new T.WebGLRenderer({antialias:true,alpha:true});
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));stage.prepend(renderer.domElement);
+ const scene=new T.Scene();scene.fog=new T.FogExp2(0x030a10,.022);
+ const cam=new T.PerspectiveCamera(50,1,.1,300);
+ const tex=glowTex(),V=k=>new T.Vector3(...POS[k]);
+ const starG=new T.BufferGeometry(),sp=[];for(let i=0;i<900;i++){const r=40+Math.random()*60,a=Math.random()*Math.PI*2,b=Math.acos(2*Math.random()-1);sp.push(r*Math.sin(b)*Math.cos(a),r*Math.cos(b),r*Math.sin(b)*Math.sin(a))}
+ starG.setAttribute('position',new T.Float32BufferAttribute(sp,3));scene.add(new T.Points(starG,new T.PointsMaterial({color:0x4a7d93,size:.18,transparent:true,opacity:.8})));
+ const grid=new T.GridHelper(60,40,0x16506a,0x0b2a39);grid.position.y=-6.5;grid.material.transparent=true;grid.material.opacity=.35;scene.add(grid);
+ for(const h of['be','fe']){const ring=new T.Mesh(new T.TorusGeometry(2.9,.012,6,96),new T.MeshBasicMaterial({color:0x1b5d78,transparent:true,opacity:.6}));ring.position.copy(V(h));ring.rotation.x=Math.PI/2;ring.scale.set(1,1,1);ring.rotation.y=0;ring.geometry.scale(1,1,1);scene.add(ring)}
+ for(const[a,b,k]of EDGES){const g=new T.BufferGeometry().setFromPoints([V(a),V(b)]);scene.add(new T.Line(g,new T.LineBasicMaterial({color:k?0xff2e7e:0x1f7fa3,transparent:true,opacity:k?.55:.35})))}
+ const meshes=[],nodeObj={};
+ for(const n of NODES){const s=SIZE[n.kind],grp=new T.Group();grp.position.copy(V(n.id));
+  const core=new T.Mesh(new T.SphereGeometry(s*.72,24,16),new T.MeshBasicMaterial({color:0x0a2230}));core.userData.id=n.id;
+  const wire=new T.Mesh(new T.IcosahedronGeometry(s,1),new T.MeshBasicMaterial({color:COL.idle,wireframe:true,transparent:true,opacity:.85}));
+  const glow=new T.Sprite(new T.SpriteMaterial({map:tex,color:COL.idle,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.75}));glow.scale.setScalar(s*4.2);
+  grp.add(glow,core,wire);scene.add(grp);meshes.push(core);
+  const lab=document.createElement('div');lab.className='lab';labelsEl.appendChild(lab);
+  nodeObj[n.id]={grp,wire,glow,lab,s,spin:(Math.random()-.5)*.01}}
+ const orb={az:.5,el:.55,dist:20,target:new T.Vector3(0,-.6,0),auto:!rm,drag:null,pts:new Map(),pinch:0};
+ function place(){const d=orb.dist;cam.position.set(orb.target.x+d*Math.cos(orb.el)*Math.sin(orb.az),orb.target.y+d*Math.sin(orb.el),orb.target.z+d*Math.cos(orb.el)*Math.cos(orb.az));cam.lookAt(orb.target)}
+ function size(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();orb.base=w/h<.9?31:w/h<1.4?21:17;if(!orb.touched)orb.dist=orb.base}
+ const ro=new ResizeObserver(size);ro.observe(stage);size();
+ const ray=new T.Raycaster(),mv=new T.Vector2();
+ stage.addEventListener('pointerdown',e=>{if(e.target.closest('.hud'))return;stage.setPointerCapture(e.pointerId);orb.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});orb.drag={x:e.clientX,y:e.clientY,moved:0};if(orb.pts.size===2){const[a,b]=[...orb.pts.values()];orb.pinch=Math.hypot(a.x-b.x,a.y-b.y)}});
+ stage.addEventListener('pointermove',e=>{if(!orb.pts.has(e.pointerId))return;orb.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(orb.pts.size===2){const[a,b]=[...orb.pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(orb.pinch){orb.dist=Math.min(60,Math.max(8,orb.dist*orb.pinch/d));orb.touched=1}orb.pinch=d;orb.drag&&(orb.drag.moved=99);return}
+  if(!orb.drag)return;const dx=e.clientX-orb.drag.x,dy=e.clientY-orb.drag.y;orb.drag.moved+=Math.abs(dx)+Math.abs(dy);orb.drag.x=e.clientX;orb.drag.y=e.clientY;orb.az-=dx*.006;orb.el=Math.min(1.35,Math.max(-.4,orb.el+dy*.005))});
+ const up=e=>{if(!orb.pts.has(e.pointerId))return;orb.pts.delete(e.pointerId);if(orb.pts.size<2)orb.pinch=0;
+  if(orb.drag&&orb.drag.moved<6&&orb.pts.size===0){const r=stage.getBoundingClientRect();mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mv,cam);const hit=ray.intersectObjects(meshes)[0];if(hit){sel=hit.object.userData.id;render()}}
+  if(orb.pts.size===0)orb.drag=null};
+ stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+ stage.addEventListener('wheel',e=>{e.preventDefault();orb.dist=Math.min(60,Math.max(8,orb.dist*(1+Math.sign(e.deltaY)*.08)));orb.touched=1},{passive:false});
+ const pool=[];const getSprite=()=>{const s=pool.pop()||new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));scene.add(s);return s};
+ const tmp=new T.Vector3();
+ function frame(now){
+  if(orb.auto&&!orb.drag)orb.az+=.0016;place();
+  const cur=EV[idx-1];
+  for(const n of NODES){const o=nodeObj[n.id];o.wire.rotation.y+=o.spin+.003;o.wire.rotation.x+=.0015;
+   const act=cur&&(cur.from===n.id||cur.to===n.id),pul=act&&!rm?1+.25*Math.sin(now/140):1;o.glow.scale.setScalar(o.s*(act?5.6:4.2)*pul);o.glow.material.opacity=act?1:.7;
+   tmp.copy(o.grp.position);tmp.y-=o.s*1.05;tmp.project(cam);const vis=(n.kind!=='worker'||act||n.id===sel||orb.dist<13)&&tmp.z<1&&Math.abs(tmp.x)<1.1&&Math.abs(tmp.y)<1.1;
+   o.lab.style.display=vis?'':'none';if(vis){o.lab.style.left=((tmp.x+1)/2*stage.clientWidth)+'px';o.lab.style.top=((1-tmp.y)/2*stage.clientHeight)+'px'}}
+  for(const p of pulses){const k=Math.min(1,(now-p.t0)/p.d);for(let j=0;j<p.s.length;j++){const kk=Math.max(0,k-j*.05);p.s[j].position.lerpVectors(p.a,p.b,kk);p.s[j].scale.setScalar((j?.5:.9)*(1-j*.15));p.s[j].material.opacity=k>=1?0:1-j*.22}}
+  pulses=pulses.filter(p=>{if(now-p.t0<p.d)return true;p.s.forEach(s=>{scene.remove(s);pool.push(s)});return false});
+  renderer.render(scene,cam);requestAnimationFrame(frame)}
+ requestAnimationFrame(frame);
+ return{
+  paint(s){const m=stage.clientWidth<600;for(const n of NODES){const o=nodeObj[n.id],c=COL[s.last[n.id]||'idle'];o.wire.material.color.setHex(n.id===sel?0xff2e7e:c);o.glow.material.color.setHex(c);
+   const big=n.kind!=='worker';o.lab.className='lab'+(n.id===sel?' sel':'');o.lab.innerHTML=m&&!big?esc(n.short):`${esc(n.kind==='worker'?n.label:n.name)}${big&&!m?`<small>${esc(n.model)}</small>`:''}`}},
+  pulse(e){if(rm)return;const s=[0,1,2,3,4].map(getSprite),c=COL[e.sev]||COL.info;s.forEach(x=>x.material.color.setHex(c));pulses.push({a:V(e.from),b:V(e.to),t0:performance.now(),d:Math.min(950,1100/speed),s})},
+  orbit(v){orb.auto=v}}}
+
+/* ---------- panels ---------- */
+function renderLog(){const it=[];for(let k=idx-1;k>=0&&it.length<40;k--){const e=EV[k];if(!filt.has(e.sev))continue;it.push(`<li data-k="${k}"><span class="sev ${e.sev}"></span>${esc(e.msg)}<small>#${k+1} · ${tm(e.t)} · ${esc(N[e.from].name)} to ${esc(N[e.to].name)}</small></li>`)}
+ $('#log').innerHTML=it.join('')||'<li>No events yet. Press Play.</li>'}
+function renderDetail(s){const n=N[sel],ev=[];let tok=0;for(let k=idx-1;k>=0;k--){const e=EV[k];if(e.from===sel)tok+=e.tok;if(ev.length<4&&(e.from===sel||e.to===sel))ev.push(e)}
+ $('#det').innerHTML=`<h2>${esc(n.name)}</h2><p class="sub" style="margin:0">${esc(n.role)}</p><div class="kv"><span>Model</span><b>${esc(n.model)}</b><span>Tokens spent</span><b>${fmt(tok)}</b><span>Last result</span><b>${esc(s.last[sel]||'idle')}</b></div><ul class="mini">${ev.map(e=>`<li><span class="sev ${e.sev}"></span>${esc(e.msg)}</li>`).join('')||'<li>No activity yet</li>'}</ul>`}
+function renderWO(s){$('#wo').innerHTML=woIds().map(w=>{const st=s.wo[w]||0,sw=swarmOf(w);return`<tr class="${st>=7?'done':''}"><td>${esc(w)}</td><td>${esc(live?'—':(TASKS[w]||'—'))}</td><td>${sw==='be'?'Backend':sw==='fe'?'Frontend':'None'}</td><td><div class="bar"><i style="width:${st/7*100}%"></i></div></td><td>${esc(STAGES[st])}</td></tr>`}).join('')}
+function render(){const s=stateAt(idx),ids=woIds();
+ $('#sWo').textContent=ids.filter(w=>s.wo[w]>=7).length+' / '+ids.length;$('#sTok').textContent=fmt(s.tok);$('#sEv').textContent=idx+' / '+EV.length;$('#sWarn').textContent=s.warn;$('#sVault').textContent=s.vault;
+ const sc=$('#scrub');sc.max=EV.length;sc.value=idx;
+ const cur=EV[idx-1];$('#now').innerHTML=cur?`${esc(cur.msg)}<small>${tm(cur.t)} · ${esc(N[cur.from].name)} to ${esc(N[cur.to].name)}</small>`:'Press Play to run the swarm';
+ gl&&gl.paint(s);renderLog();renderDetail(s);renderWO(s)}
+function step(){if(idx>=EV.length){setPlay(false);return}const e=EV[idx++];gl&&gl.pulse(e);render()}
+function setPlay(v){clearInterval(timer);const b=$('#play');if(v){if(idx>=EV.length)idx=0;timer=setInterval(step,1100/speed)}b.textContent=v?'Pause':'Play';b.setAttribute('aria-pressed',v)}
+$('#play').onclick=()=>setPlay($('#play').getAttribute('aria-pressed')!=='true');
+$('#stepb').onclick=()=>{setPlay(false);step()};
+$('#orbit').onclick=e=>{const v=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',v);gl&&gl.orbit(v)};
+if(rm)$('#orbit').setAttribute('aria-pressed','false');
+document.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;document.querySelectorAll('[data-sp]').forEach(x=>x.setAttribute('aria-pressed',x===b));if($('#play').getAttribute('aria-pressed')==='true')setPlay(true)});
+$('#scrub').oninput=e=>{setPlay(false);idx=+e.target.value;render()};
+$('#log').onclick=e=>{const li=e.target.closest('li[data-k]');if(li){sel=EV[+li.dataset.k].from;render()}};
+$('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const f=b.dataset.f;filt.has(f)?filt.delete(f):filt.add(f);b.setAttribute('aria-pressed',filt.has(f));renderLog()};
+function norm(a){let t=0;return a.map((e,i)=>{if(!e||!N[e.from]||!N[e.to])throw Error(`Event ${i+1}: unknown node id.`);t+=Math.max(0,~~e.dt)||10;return{from:e.from,to:e.to,sev:['info','ok','warn','crit'].includes(e.sev)?e.sev:'info',msg:String(e.msg??''),tok:Math.max(0,~~e.tok),wo:String(e.wo??'None'),stage:Math.min(7,Math.max(0,~~e.stage)),t}})}
+$('#load').onclick=()=>{const out=$('#err');try{const a=JSON.parse($('#js').value);if(!Array.isArray(a)||!a.length)throw Error('Paste a non-empty array of events.');EV=norm(a);idx=0;setPlay(false);out.textContent=`Loaded ${EV.length} events.`;render()}catch(x){out.textContent=x.message}};
+$('#reset').onclick=()=>{EV=build();idx=0;setPlay(false);$('#err').textContent='';render()};
+/* ---------- data sources: Supabase (via your connector) > local serve.py > sample ---------- */
+const SB='YOUR_SUPABASE_PROJECT_REF'; // your Supabase project ref, for live viewing through the Supabase connector
+let live=false,source='sample',stopWatch=null,lastKey='',desk=null,alertsOn=false,proj='';
+const cu=n=>window.claude&&window.claude.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+function setMode(t,on){$('#mode span').textContent=t;$('#mode').classList.toggle('on',!!on)}
+function rowsFrom(p){
+ if(p&&typeof p==='object'&&!Array.isArray(p)){if(Array.isArray(p.rows))return p.rows;p=p.result??p.content??p.text??''}
+ if(Array.isArray(p)){if(p.length&&p[0]&&p[0].type==='text')p=p.map(x=>x.text).join('\n');else return p}
+ const str=String(p),m=str.match(/<untrusted-data-[^>]+>\s*([\s\S]*?)\s*<\/untrusted-data/),body=m?m[1]:str,a=body.indexOf('['),b=body.lastIndexOf(']');
+ if(a<0||b<a)return[];try{const r=JSON.parse(body.slice(a,b+1));return Array.isArray(r)?r:[]}catch(e){return[]}}
+function ingest(list,label){
+ const key=list.length?list[list.length-1].key+'|'+list.length:'';
+ if(key===lastKey)return;const fresh=live;lastKey=key;
+ let a;try{a=norm(list)}catch(e){return}
+ if(!live){live=true;EV=[];idx=0}
+ setMode(label,true);
+ if(fresh&&alertsOn&&desk){const known=EV.length;a.slice(known).filter(e=>e.sev==='crit').forEach(e=>desk.notification.show({body:('Critical: '+e.msg).slice(0,300)}).catch(()=>{}))}
+ const atEnd=idx>=EV.length;EV=a;if(idx>EV.length)idx=EV.length;render();if(atEnd&&idx<EV.length)setPlay(true)}
+function sbRows(rows){rows=rows.filter(r=>N[r.src]&&N[r.dst]).reverse();let prev=null;
+ return rows.map(r=>{const t=+r.t,o={from:r.src,to:r.dst,sev:r.sev,msg:r.msg,wo:r.wo,stage:r.stage,tok:r.tok,dt:prev==null?0:Math.max(1,t-prev),key:r.uid};prev=t;return o})}
+const sqlStr=v=>"'"+String(v).replace(/'/g,"''")+"'";
+async function watchSb(mcp){
+ if(stopWatch){try{stopWatch()}catch(e){}stopWatch=null}
+ const q=`select uid, extract(epoch from ts)::bigint as t, src, dst, sev, msg, wo, stage, tok from public.swarm_events where project = ${sqlStr(proj)} order by ts desc limit 800`;
+ const h=await mcp.watchTool('Supabase','execute_sql',{project_id:SB,query:q},ev=>{
+  if(ev.type==='data'){ingest(sbRows(rowsFrom(ev.result&&ev.result.payload)),`Live from Supabase · ${proj} · updated ${new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'})}`)}
+  else if(ev.type==='error'){setMode('Supabase is not answering (a free project pauses after a week idle; restore it in Supabase). Showing what was loaded.',false)}
+ },{refetchInterval:4000});
+ stopWatch=typeof h==='function'?h:()=>{h&&(h.stop||h.unsubscribe||h.close)&&(h.stop||h.unsubscribe||h.close).call(h)}}
+async function startSupabase(){
+ if(SB.startsWith('YOUR_'))return false;
+ const mcp=await cu('mcp');if(!mcp)return false;
+ const q="select project, max(ts) as last, count(*) as n from public.swarm_events group by project order by last desc limit 30";
+ let first=true;
+ await mcp.watchTool('Supabase','execute_sql',{project_id:SB,query:q},async ev=>{
+  if(ev.type==='error'){if(first){first=false;setMode('Could not reach Supabase through your connector. Using local logs if serve.py is running.',false);poll()}return}
+  if(ev.type!=='data')return;
+  const ps=rowsFrom(ev.result&&ev.result.payload).map(r=>String(r.project||'')).filter(Boolean);
+  const sel=$('#proj'),cur=sel.value;
+  sel.innerHTML=ps.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('');
+  $('#projWrap').hidden=!ps.length;
+  if(!ps.length){if(first)setMode('Connected to Supabase. No swarm runs logged yet, so this is the sample run.',false);first=false;return}
+  let want=cur||(()=>{try{return localStorage.getItem('swarm-proj')}catch(e){return null}})();
+  if(!ps.includes(want))want=ps[0];sel.value=want;
+  if(want!==proj){proj=want;source='supabase';watchSb(mcp)}
+  first=false},{refetchInterval:30000});
+ $('#proj').onchange=e=>{proj=e.target.value;try{localStorage.setItem('swarm-proj',proj)}catch(x){}lastKey='';live=false;watchSb(mcp)};
+ return true}
+async function poll(){if(source==='supabase')return;try{const r=await fetch('/api/events',{cache:'no-store'});if(!r.ok)throw 0;const a=await r.json();source='local';
+ ingest(a.map((e,i)=>({...e,key:e.uid||String(i)})),'Live from local logs (serve.py).');setTimeout(poll,2000)}catch(e){if(source==='local')setTimeout(poll,4000)}}
+function drawIcon(){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+ const g=x.createRadialGradient(128,128,10,128,128,128);g.addColorStop(0,'#0d3346');g.addColorStop(1,'#02080d');x.fillStyle=g;x.beginPath();x.arc(128,128,124,0,7);x.fill();
+ x.strokeStyle='rgba(53,224,255,.55)';x.lineWidth=4;const pts=[0,1,2,3,4].map(i=>[128+78*Math.cos(i*1.2566-1.57),128+78*Math.sin(i*1.2566-1.57)]);
+ pts.forEach(p=>{x.beginPath();x.moveTo(128,128);x.lineTo(p[0],p[1]);x.stroke()});x.beginPath();x.arc(128,128,78,0,7);x.strokeStyle='rgba(53,224,255,.3)';x.stroke();
+ const dot=(px,py,r,col)=>{const h=x.createRadialGradient(px,py,0,px,py,r*2.4);h.addColorStop(0,col);h.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=h;x.beginPath();x.arc(px,py,r*2.4,0,7);x.fill();x.fillStyle=col;x.beginPath();x.arc(px,py,r,0,7);x.fill()};
+ pts.forEach(p=>dot(p[0],p[1],13,'#35e0ff'));dot(128,128,26,'#ff2e7e');return c.toDataURL('image/png')}
+async function startDesktop(){const d=await cu('desktop');if(!d)return;
+ if(d.window){desk=d;d.app.dock.setIcon(drawIcon()).catch(()=>{});d.window.setOptions({width:1440,height:920,minWidth:720,minHeight:560,backgroundColor:'#030a10'}).catch(()=>{});
+  const st=await d.permissions.state('notifications').catch(()=>'unavailable');
+  if(st==='granted')alertsOn=true;else if(st==='prompt'||st==='denied'){const b=$('#alerts');b.hidden=false;b.textContent=st==='denied'?'Alerts are off: manage':'Turn on alerts for critical findings';
+   b.onclick=async()=>{try{if(st==='denied')await d.permissions.manage();const r=await d.permissions.request(['notifications']);alertsOn=r.notifications==='granted';b.hidden=alertsOn}catch(e){}}}}
+ else if(d.install&&(await d.install.state().catch(()=>'unavailable'))==='available'){const b=$('#install');b.hidden=false;b.onclick=()=>d.install.request().then(r=>{if(r==='installed')b.hidden=true}).catch(()=>{})}}
+render();
+startDesktop();
+startSupabase().then(ok=>{if(!ok&&location.protocol.startsWith('http'))poll()});
+}
+</script>
+</body></html>
