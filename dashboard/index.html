@@ -58,20 +58,21 @@ textarea{width:100%;min-height:150px;font:14px/1.4 ui-monospace,Menlo,monospace;
 details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 code{overflow-wrap:anywhere;color:var(--cy)}
 [hidden]{display:none!important}.bar2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.bar2 label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mut)}select{min-height:44px;font:16px Inter,sans-serif;background:#0a1f2b;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:0 10px;max-width:60vw}
+.watch-in{flex:1 1 260px;min-height:44px;font:16px Inter,sans-serif;background:#02090e;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:0 12px}.wlist li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);color:var(--ink);font-size:14px;overflow-wrap:anywhere}.wlist button{min-height:36px;font-size:13px}
 .nogl{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);padding:20px;text-align:center}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 @media(max-width:1000px){.main{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats .stat:last-child{grid-column:1/-1}.legend{display:none}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
-<script type="application/json" id="claude-artifacts-manifest">{"permissions":["notifications"]}</script>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["notifications","full-access"]}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head><body>
 <section class="band"><div class="wrap">
 <h1>Swarm Inspector</h1>
-<p class="sub">The Architect recalls from the vault and issues work orders. Backend and frontend swarms build, test, audit and document them. The Inspector reviews the logs and writes lessons back. ChatGPT hands off through the vault.</p>
+<p class="sub" id="sub">The Architect recalls from the vault and issues work orders. Backend and frontend swarms build, test, audit and document them. The Inspector reviews the logs and writes lessons back. ChatGPT hands off through the vault.</p>
 <p class="note live" id="mode"><i></i><span>Sample run with simulated data.</span></p>
-<div class="bar2"><label id="projWrap" hidden>Project <select id="proj"></select></label><button id="alerts" hidden>Turn on alerts</button><button id="install" class="go" hidden>Install as desktop app</button></div>
+<div class="bar2"><label id="projWrap" hidden>Project <select id="proj"></select></label><button id="activity" class="go" hidden>Show Claude activity from this PC</button><button id="alerts" hidden>Turn on alerts</button><button id="install" class="go" hidden>Install as desktop app</button></div>
 <div class="stats">
 <div class="stat"><b id="sWo">0 / 0</b><span>Work orders done</span></div>
 <div class="stat"><b id="sTok">0</b><span>Tokens spent</span></div>
@@ -102,9 +103,17 @@ code{overflow-wrap:anywhere;color:var(--cy)}
 <p class="note">Drag to spin, pinch or scroll to zoom, tap a node for detail.</p>
 </div></section>
 <section class="band"><div class="wrap card">
-<h2>Work orders</h2>
-<table class="stack"><thead><tr><th>Order</th><th>Task</th><th>Swarm</th><th>Progress</th><th>Stage</th></tr></thead><tbody id="wo"></tbody></table>
-<p class="note">Each work order's furthest stage: issued, build, test, security, QA, docs, reviewed.</p>
+<h2 id="woTitle">Work orders</h2>
+<table class="stack"><thead id="woHead"><tr><th>Order</th><th>Task</th><th>Swarm</th><th>Progress</th><th>Stage</th></tr></thead><tbody id="wo"></tbody></table>
+<p class="note" id="woNote">Each work order's furthest stage: issued, build, test, security, QA, docs, reviewed.</p>
+</div></section>
+<section class="band" id="watchBand" hidden><div class="wrap card">
+<h2>Watched folders</h2>
+<p class="note">File changes in these folders appear in Claude activity as "Outside Claude Code": changes by you, other apps, or Claude in a chat. Only file names are recorded, never contents, and nothing leaves this PC. Dependency and build folders are skipped.</p>
+<ul class="mini wlist" id="watchList"></ul>
+<form id="watchForm" class="hud" style="position:static;margin-top:10px"><input id="watchPath" class="watch-in" placeholder="C:\Users\you\Documents\Dev\Projects" aria-label="Folder to watch" autocomplete="off"><button type="button" id="watchBrowse">Browse…</button><button class="go" type="submit">Add folder</button></form>
+<div id="browser" class="card" hidden style="margin-top:10px;padding:12px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" id="brUp">↑ Up</button><strong id="brPath" style="flex:1;overflow-wrap:anywhere"></strong><button type="button" class="go" id="brUse">Watch this folder</button><button type="button" id="brClose">Cancel</button></div><ul class="mini wlist" id="brList" style="max-height:300px;overflow:auto;margin-top:8px"></ul></div>
+<p class="note" id="watchStatus"></p>
 </div></section>
 <section class="band"><div class="wrap card">
 <details><summary>Load your own swarm log (JSON)</summary>
@@ -124,7 +133,7 @@ code{overflow-wrap:anywhere;color:var(--cy)}
 const $=s=>document.querySelector(s);
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
-const NODES=[
+let NODES=[
 {id:'arch',name:'Architect',short:'ARCH',model:'Opus',role:'Writes design docs and work orders, recalling past work from the Obsidian vault.',kind:'core'},
 {id:'insp',name:'Inspector',short:'INSP',model:'Opus',role:'Reads swarm logs over MCP, reviews the repo, and writes lessons to the vault and lessons file.',kind:'core'},
 {id:'vault',name:'Obsidian vault',short:'VAULT',model:'Memory',role:'Long-term memory shared by Claude, the agents and ChatGPT.',kind:'mem'},
@@ -133,7 +142,7 @@ const NODES=[
 {id:'fe',name:'Frontend swarm',short:'FE',model:'Coordinator',role:'Routes frontend work orders through its workers.',kind:'hub'}];
 const ROLES=[['build','Builder','B','Sonnet','Writes the code for the work order.'],['test','Tester','T','Haiku','Writes and runs the tests.'],['sec','Security','S','Haiku','Audits for secrets, injection and unsafe dependencies.'],['qa','QA','Q','Haiku','Checks the result against the acceptance criteria.'],['docs','Docs','D','Haiku','Updates the README and API docs.']];
 for(const h of['be','fe'])for(const r of ROLES)NODES.push({id:h+'-'+r[0],hub:h,label:r[1],name:(h==='be'?'Backend ':'Frontend ')+r[1].toLowerCase(),short:r[2],model:r[3],role:r[4],kind:'worker'});
-const N=Object.fromEntries(NODES.map(n=>[n.id,n]));
+let N=Object.fromEntries(NODES.map(n=>[n.id,n]));
 const WOLIST=[['WO-101','be','Auth API endpoints'],['WO-102','fe','Login screen'],['WO-103','be','Orders data model'],['WO-104','fe','Dashboard charts'],['WO-105','be','Rate limiting'],['WO-106','fe','Settings page']];
 const TASKS=Object.fromEntries(WOLIST.map(w=>[w[0],w[2]]));
 const STAGES=['Queued','Issued','Build','Test','Security','QA','Docs','Reviewed'];
@@ -158,24 +167,57 @@ function build(){seed=11;const be=[],fe=[];WOLIST.forEach(([wo,h,t],i)=>(h==='be
 let EV=build(),idx=0,speed=1,sel='arch',timer=0,pulses=[];
 const filt=new Set(['info','ok','warn','crit']);
 const rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const nm=id=>(N[id]&&N[id].name)||String(id).replace(/^ag:/,'');
 const fmt=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':String(n);
 const tm=t=>String(~~(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
 const woIds=()=>[...new Set(EV.map(e=>e.wo))].filter(w=>w!=='None');
 function swarmOf(w){for(const e of EV){if(e.wo!==w)continue;for(const id of[e.to,e.from]){if(id==='be'||id==='fe')return id;if(N[id].hub)return N[id].hub}}return''}
-function stateAt(i){const last={},wo={};let tok=0,warn=0,vault=0;for(let k=0;k<i;k++){const e=EV[k];tok+=e.tok;if(e.sev==='warn'||e.sev==='crit')warn++;if(e.from==='vault'||e.to==='vault')vault++;last[e.to]=last[e.to]||'info';last[e.from]=e.sev;wo[e.wo]=Math.max(wo[e.wo]||0,e.stage)}return{last,wo,tok,warn,vault}}
+function stateAt(i){const last={},wo={},files={};let tok=0,warn=0,vault=0,runs=0,agents=0;for(let k=0;k<i;k++){const e=EV[k];tok+=e.tok;if(e.sev==='warn'||e.sev==='crit')warn++;if(e.from==='vault'||e.to==='vault')vault++;last[e.to]=last[e.to]||'info';last[e.from]=e.sev;wo[e.wo]=Math.max(wo[e.wo]||0,e.stage);
+ if(e.file){const f=files[e.file]||(files[e.file]={r:0,w:0,last:'',t:0});e.cat==='edit'?f.w++:f.r++;f.last=e.msg;f.t=e.t}
+ if(e.cat==='run')runs++;if(e.msg.startsWith('Subagent started'))agents++}
+ return{last,wo,tok,warn,vault,files,runs,agents}}
 
 /* ---------- 3D scene ---------- */
 const stage=$('#stage'),labelsEl=$('#labels');
 const COL={idle:0x4d7487,info:0x8b9cff,ok:0x35e0ff,warn:0xffc247,crit:0xff2e7e};
-const POS={arch:[0,.6,0],insp:[0,-3.8,3.4],vault:[0,4.4,-2.6],gpt:[-5.4,5.2,-4.6],be:[-7,-.8,.6],fe:[7,-.8,-.6]};
+let POS={arch:[0,.6,0],insp:[0,-3.8,3.4],vault:[0,4.4,-2.6],gpt:[-5.4,5.2,-4.6],be:[-7,-.8,.6],fe:[7,-.8,-.6]};
 for(const h of['be','fe'])NODES.filter(n=>n.hub===h).forEach((n,i)=>{const a=i/5*Math.PI*2+(h==='fe'?.6:0),r=2.9,c=POS[h];POS[n.id]=[c[0]+r*Math.cos(a),c[1]+r*Math.sin(a)*.5-.2,c[2]+r*Math.sin(a)]});
 const SIZE={core:.85,mem:.7,ext:.6,hub:.62,worker:.36};
-const EDGES=[['arch','be'],['arch','fe'],['vault','arch'],['gpt','vault'],['insp','vault'],['be-docs','insp'],['fe-docs','insp'],['insp','arch','fb'],...NODES.filter(n=>n.hub).map(n=>[n.hub,n.id])];
+let EDGES=[['arch','be'],['arch','fe'],['vault','arch'],['gpt','vault'],['insp','vault'],['be-docs','insp'],['fe-docs','insp'],['insp','arch','fb'],...NODES.filter(n=>n.hub).map(n=>[n.hub,n.id])];
+let RINGS=[['be',2.9],['fe',2.9]];
+/* Session mode: everything Claude Code does in a project, from the global activity hook */
+const S_NODES=[
+{id:'you',name:'You',short:'YOU',model:'Prompts',role:'Each prompt you send, and Claude reporting back when it finishes.',kind:'mem'},
+{id:'claude',name:'Claude',short:'CLAUDE',model:'Claude Code',role:'The main Claude Code session working in this project.',kind:'core'},
+{id:'read',name:'Reading',short:'READ',model:'Read',role:'Files Claude opens to understand the code.',kind:'hub'},
+{id:'edit',name:'Editing',short:'EDIT',model:'Edit / Write',role:'Files Claude creates or changes.',kind:'hub'},
+{id:'run',name:'Terminal',short:'RUN',model:'Bash',role:'Commands Claude runs: tests, builds, installs, git.',kind:'hub'},
+{id:'search',name:'Search',short:'FIND',model:'Grep / Glob',role:'Searching the codebase for files and text.',kind:'hub'},
+{id:'web',name:'Web',short:'WEB',model:'Fetch / Search',role:'Pages Claude reads and web searches.',kind:'hub'},
+{id:'agent',name:'Subagents',short:'AGENTS',model:'Agents',role:'Helper agents Claude starts for focused jobs.',kind:'hub'},
+{id:'mcp',name:'Tools',short:'TOOLS',model:'MCP and other',role:'Connected tools (MCP servers) and anything else Claude uses.',kind:'hub'},
+{id:'ext',name:'Outside Claude Code',short:'EXT',model:'Folder watch',role:'File changes that did not come from Claude Code: you, other apps, or Claude in a chat. Needs the folder watcher.',kind:'mem'}];
+const S_POS={claude:[0,0,0],you:[0,4.6,-2.6],ext:[-7.6,3.6,1.6]};
+['read','edit','run','search','web','agent','mcp'].forEach((id,i)=>{const a=i/7*Math.PI*2;S_POS[id]=[6.4*Math.cos(a),0,6.4*Math.sin(a)]});
+const S_EDGES=[['you','claude','fb'],['ext','edit','fb'],...['read','edit','run','search','web','agent','mcp'].map(id=>['claude',id])];
+const GRAPHS={swarm:{nodes:NODES,pos:POS,edges:EDGES,rings:[['be',2.9],['fe',2.9]],home:'arch'},session:{nodes:S_NODES,pos:S_POS,edges:S_EDGES,rings:[['claude',6.4]],home:'claude'}};
+let AGENTS=[];
+function sessionGraph(agents){const hub=S_POS.agent,nodes=S_NODES.slice(),pos=Object.assign({},S_POS),edges=S_EDGES.slice();
+ agents.forEach((a,i)=>{const id='ag:'+a,ang=i/Math.max(1,agents.length)*Math.PI*2,r=2.4;
+  nodes.push({id,name:a,label:a,short:a.slice(0,3).toUpperCase(),model:'Subagent',role:'A subagent Claude started ('+a+'). Its own reads, edits and commands pulse from here.',kind:'worker'});
+  pos[id]=[hub[0]+r*Math.cos(ang),hub[1]+r*Math.sin(ang)*.55+.4,hub[2]+r*Math.sin(ang)];edges.push(['agent',id])});
+ return{nodes,pos,edges,rings:[['claude',6.4]].concat(agents.length?[['agent',2.4]]:[]),home:'claude'}}
+function setAgents(list){list=list.slice(-14);if(list.join('|')===AGENTS.join('|'))return;AGENTS=list;GRAPHS.session=sessionGraph(list);
+ if(MODE==='session'){const keep=sel;MODE='';useGraph('session');if(N[keep])sel=keep}}
+let MODE='swarm';
 let gl=null;
 if(window.THREE){try{gl=initGL()}catch(e){gl=null}}
+function useGraph(m){if(m===MODE)return;MODE=m;const g=GRAPHS[m];NODES=g.nodes;POS=g.pos;EDGES=g.edges;RINGS=g.rings;N=Object.fromEntries(NODES.map(n=>[n.id,n]));sel=g.home;pulses=[];
+ if(gl){gl.destroy();try{gl=initGL()}catch(e){gl=null}}applyModeUI()}
 if(!gl)stage.insertAdjacentHTML('afterbegin','<div class="nogl">The 3D view needs WebGL, which this browser has turned off. The log and work orders below still update.</div>');
 function glowTex(){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.25,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)}
 function initGL(){
+ const ac=new AbortController(),sig={signal:ac.signal};let raf=0;
  const T=THREE,renderer=new T.WebGLRenderer({antialias:true,alpha:true});
  renderer.setPixelRatio(Math.min(devicePixelRatio,2));stage.prepend(renderer.domElement);
  const scene=new T.Scene();scene.fog=new T.FogExp2(0x030a10,.022);
@@ -184,7 +226,7 @@ function initGL(){
  const starG=new T.BufferGeometry(),sp=[];for(let i=0;i<900;i++){const r=40+Math.random()*60,a=Math.random()*Math.PI*2,b=Math.acos(2*Math.random()-1);sp.push(r*Math.sin(b)*Math.cos(a),r*Math.cos(b),r*Math.sin(b)*Math.sin(a))}
  starG.setAttribute('position',new T.Float32BufferAttribute(sp,3));scene.add(new T.Points(starG,new T.PointsMaterial({color:0x4a7d93,size:.18,transparent:true,opacity:.8})));
  const grid=new T.GridHelper(60,40,0x16506a,0x0b2a39);grid.position.y=-6.5;grid.material.transparent=true;grid.material.opacity=.35;scene.add(grid);
- for(const h of['be','fe']){const ring=new T.Mesh(new T.TorusGeometry(2.9,.012,6,96),new T.MeshBasicMaterial({color:0x1b5d78,transparent:true,opacity:.6}));ring.position.copy(V(h));ring.rotation.x=Math.PI/2;ring.scale.set(1,1,1);ring.rotation.y=0;ring.geometry.scale(1,1,1);scene.add(ring)}
+ for(const[h,rr]of RINGS){const ring=new T.Mesh(new T.TorusGeometry(rr,.012,6,96),new T.MeshBasicMaterial({color:0x1b5d78,transparent:true,opacity:.6}));ring.position.copy(V(h));ring.rotation.x=Math.PI/2;ring.scale.set(1,1,1);ring.rotation.y=0;ring.geometry.scale(1,1,1);scene.add(ring)}
  for(const[a,b,k]of EDGES){const g=new T.BufferGeometry().setFromPoints([V(a),V(b)]);scene.add(new T.Line(g,new T.LineBasicMaterial({color:k?0xff2e7e:0x1f7fa3,transparent:true,opacity:k?.55:.35})))}
  const meshes=[],nodeObj={};
  for(const n of NODES){const s=SIZE[n.kind],grp=new T.Group();grp.position.copy(V(n.id));
@@ -194,20 +236,20 @@ function initGL(){
   grp.add(glow,core,wire);scene.add(grp);meshes.push(core);
   const lab=document.createElement('div');lab.className='lab';labelsEl.appendChild(lab);
   nodeObj[n.id]={grp,wire,glow,lab,s,spin:(Math.random()-.5)*.01}}
- const orb={az:.5,el:.55,dist:20,target:new T.Vector3(0,-.6,0),auto:!rm,drag:null,pts:new Map(),pinch:0};
+ const orb={az:.5,el:.55,dist:20,target:new T.Vector3(0,-.6,0),auto:!rm&&$('#orbit').getAttribute('aria-pressed')!=='false',drag:null,pts:new Map(),pinch:0};
  function place(){const d=orb.dist;cam.position.set(orb.target.x+d*Math.cos(orb.el)*Math.sin(orb.az),orb.target.y+d*Math.sin(orb.el),orb.target.z+d*Math.cos(orb.el)*Math.cos(orb.az));cam.lookAt(orb.target)}
  function size(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();orb.base=w/h<.9?31:w/h<1.4?21:17;if(!orb.touched)orb.dist=orb.base}
  const ro=new ResizeObserver(size);ro.observe(stage);size();
  const ray=new T.Raycaster(),mv=new T.Vector2();
- stage.addEventListener('pointerdown',e=>{if(e.target.closest('.hud'))return;stage.setPointerCapture(e.pointerId);orb.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});orb.drag={x:e.clientX,y:e.clientY,moved:0};if(orb.pts.size===2){const[a,b]=[...orb.pts.values()];orb.pinch=Math.hypot(a.x-b.x,a.y-b.y)}});
+ stage.addEventListener('pointerdown',e=>{if(e.target.closest('.hud'))return;stage.setPointerCapture(e.pointerId);orb.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});orb.drag={x:e.clientX,y:e.clientY,moved:0};if(orb.pts.size===2){const[a,b]=[...orb.pts.values()];orb.pinch=Math.hypot(a.x-b.x,a.y-b.y)}},sig);
  stage.addEventListener('pointermove',e=>{if(!orb.pts.has(e.pointerId))return;orb.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(orb.pts.size===2){const[a,b]=[...orb.pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(orb.pinch){orb.dist=Math.min(60,Math.max(8,orb.dist*orb.pinch/d));orb.touched=1}orb.pinch=d;orb.drag&&(orb.drag.moved=99);return}
-  if(!orb.drag)return;const dx=e.clientX-orb.drag.x,dy=e.clientY-orb.drag.y;orb.drag.moved+=Math.abs(dx)+Math.abs(dy);orb.drag.x=e.clientX;orb.drag.y=e.clientY;orb.az-=dx*.006;orb.el=Math.min(1.35,Math.max(-.4,orb.el+dy*.005))});
+  if(!orb.drag)return;const dx=e.clientX-orb.drag.x,dy=e.clientY-orb.drag.y;orb.drag.moved+=Math.abs(dx)+Math.abs(dy);orb.drag.x=e.clientX;orb.drag.y=e.clientY;orb.az-=dx*.006;orb.el=Math.min(1.35,Math.max(-.4,orb.el+dy*.005))},sig);
  const up=e=>{if(!orb.pts.has(e.pointerId))return;orb.pts.delete(e.pointerId);if(orb.pts.size<2)orb.pinch=0;
   if(orb.drag&&orb.drag.moved<6&&orb.pts.size===0){const r=stage.getBoundingClientRect();mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mv,cam);const hit=ray.intersectObjects(meshes)[0];if(hit){sel=hit.object.userData.id;render()}}
   if(orb.pts.size===0)orb.drag=null};
- stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
- stage.addEventListener('wheel',e=>{e.preventDefault();orb.dist=Math.min(60,Math.max(8,orb.dist*(1+Math.sign(e.deltaY)*.08)));orb.touched=1},{passive:false});
+ stage.addEventListener('pointerup',up,sig);stage.addEventListener('pointercancel',up,sig);
+ stage.addEventListener('wheel',e=>{e.preventDefault();orb.dist=Math.min(60,Math.max(8,orb.dist*(1+Math.sign(e.deltaY)*.08)));orb.touched=1},{passive:false,signal:ac.signal});
  const pool=[];const getSprite=()=>{const s=pool.pop()||new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));scene.add(s);return s};
  const tmp=new T.Vector3();
  function frame(now){
@@ -219,24 +261,33 @@ function initGL(){
    o.lab.style.display=vis?'':'none';if(vis){o.lab.style.left=((tmp.x+1)/2*stage.clientWidth)+'px';o.lab.style.top=((1-tmp.y)/2*stage.clientHeight)+'px'}}
   for(const p of pulses){const k=Math.min(1,(now-p.t0)/p.d);for(let j=0;j<p.s.length;j++){const kk=Math.max(0,k-j*.05);p.s[j].position.lerpVectors(p.a,p.b,kk);p.s[j].scale.setScalar((j?.5:.9)*(1-j*.15));p.s[j].material.opacity=k>=1?0:1-j*.22}}
   pulses=pulses.filter(p=>{if(now-p.t0<p.d)return true;p.s.forEach(s=>{scene.remove(s);pool.push(s)});return false});
-  renderer.render(scene,cam);requestAnimationFrame(frame)}
- requestAnimationFrame(frame);
+  renderer.render(scene,cam);raf=requestAnimationFrame(frame)}
+ raf=requestAnimationFrame(frame);
  return{
   paint(s){const m=stage.clientWidth<600;for(const n of NODES){const o=nodeObj[n.id],c=COL[s.last[n.id]||'idle'];o.wire.material.color.setHex(n.id===sel?0xff2e7e:c);o.glow.material.color.setHex(c);
    const big=n.kind!=='worker';o.lab.className='lab'+(n.id===sel?' sel':'');o.lab.innerHTML=m&&!big?esc(n.short):`${esc(n.kind==='worker'?n.label:n.name)}${big&&!m?`<small>${esc(n.model)}</small>`:''}`}},
   pulse(e){if(rm)return;const s=[0,1,2,3,4].map(getSprite),c=COL[e.sev]||COL.info;s.forEach(x=>x.material.color.setHex(c));pulses.push({a:V(e.from),b:V(e.to),t0:performance.now(),d:Math.min(950,1100/speed),s})},
-  orbit(v){orb.auto=v}}}
+  orbit(v){orb.auto=v},
+  destroy(){cancelAnimationFrame(raf);ac.abort();ro.disconnect();renderer.dispose();renderer.domElement.remove();labelsEl.innerHTML=''}}}
 
 /* ---------- panels ---------- */
-function renderLog(){const it=[];for(let k=idx-1;k>=0&&it.length<40;k--){const e=EV[k];if(!filt.has(e.sev))continue;it.push(`<li data-k="${k}"><span class="sev ${e.sev}"></span>${esc(e.msg)}<small>#${k+1} · ${tm(e.t)} · ${esc(N[e.from].name)} to ${esc(N[e.to].name)}</small></li>`)}
+const SUB_SWARM=$('#sub').textContent;
+const UI={swarm:{labels:['Work orders done','Tokens spent','Events','Warnings and critical','Vault reads and writes'],title:'Work orders',head:['Order','Task','Swarm','Progress','Stage'],note:"Each work order's furthest stage: issued, build, test, security, QA, docs, reviewed.",sub:SUB_SWARM,idle:'Press Play to run the swarm'},
+ session:{labels:['Files edited','Commands run','Events','Failed actions','Subagents started'],title:'Files touched',head:['File','Last action','Reads','Edits','Activity'],note:'Most recently touched files first. This activity is read from your PC and never uploaded.',sub:'Everything Claude Code does in this project, live: each prompt you send, the files it reads and edits, the commands it runs, its searches, web lookups and subagents.',idle:'Waiting for Claude to do something in this project'}};
+function applyModeUI(){const u=UI[MODE];document.querySelectorAll('.stat span').forEach((el,i)=>el.textContent=u.labels[i]);$('#woTitle').textContent=u.title;$('#woHead').innerHTML='<tr>'+u.head.map(h=>`<th>${esc(h)}</th>`).join('')+'</tr>';$('#woNote').textContent=u.note;$('#sub').textContent=u.sub;render()}
+function renderLog(){const it=[];for(let k=idx-1;k>=0&&it.length<40;k--){const e=EV[k];if(!filt.has(e.sev))continue;it.push(`<li data-k="${k}"><span class="sev ${e.sev}"></span>${esc(e.msg)}<small>#${k+1} · ${tm(e.t)} · ${esc(nm(e.from))} to ${esc(nm(e.to))}</small></li>`)}
  $('#log').innerHTML=it.join('')||'<li>No events yet. Press Play.</li>'}
-function renderDetail(s){const n=N[sel],ev=[];let tok=0;for(let k=idx-1;k>=0;k--){const e=EV[k];if(e.from===sel)tok+=e.tok;if(ev.length<4&&(e.from===sel||e.to===sel))ev.push(e)}
+function renderDetail(s){if(!N[sel])sel=GRAPHS[MODE]?GRAPHS[MODE].home:'arch';const n=N[sel],ev=[];let tok=0;for(let k=idx-1;k>=0;k--){const e=EV[k];if(e.from===sel)tok+=e.tok;if(ev.length<4&&(e.from===sel||e.to===sel))ev.push(e)}
  $('#det').innerHTML=`<h2>${esc(n.name)}</h2><p class="sub" style="margin:0">${esc(n.role)}</p><div class="kv"><span>Model</span><b>${esc(n.model)}</b><span>Tokens spent</span><b>${fmt(tok)}</b><span>Last result</span><b>${esc(s.last[sel]||'idle')}</b></div><ul class="mini">${ev.map(e=>`<li><span class="sev ${e.sev}"></span>${esc(e.msg)}</li>`).join('')||'<li>No activity yet</li>'}</ul>`}
-function renderWO(s){$('#wo').innerHTML=woIds().map(w=>{const st=s.wo[w]||0,sw=swarmOf(w);return`<tr class="${st>=7?'done':''}"><td>${esc(w)}</td><td>${esc(live?'—':(TASKS[w]||'—'))}</td><td>${sw==='be'?'Backend':sw==='fe'?'Frontend':'None'}</td><td><div class="bar"><i style="width:${st/7*100}%"></i></div></td><td>${esc(STAGES[st])}</td></tr>`}).join('')}
+function renderWO(s){if(MODE==='session'){const rows=Object.entries(s.files).sort((a,b)=>b[1].t-a[1].t).slice(0,25),mx=Math.max(1,...rows.map(([,f])=>f.r+f.w));
+  $('#wo').innerHTML=rows.map(([name,f])=>`<tr class="${f.w?'done':''}"><td>${esc(name)}</td><td>${esc(f.last)}</td><td>${f.r}</td><td>${f.w}</td><td><div class="bar"><i style="width:${(f.r+f.w)/mx*100}%"></i></div></td></tr>`).join('')||'<tr><td colspan="5">No files touched yet.</td></tr>';return}
+ $('#wo').innerHTML=woIds().map(w=>{const st=s.wo[w]||0,sw=swarmOf(w);return`<tr class="${st>=7?'done':''}"><td>${esc(w)}</td><td>${esc(live?'—':(TASKS[w]||'—'))}</td><td>${sw==='be'?'Backend':sw==='fe'?'Frontend':'None'}</td><td><div class="bar"><i style="width:${st/7*100}%"></i></div></td><td>${esc(STAGES[st])}</td></tr>`}).join('')}
 function render(){const s=stateAt(idx),ids=woIds();
- $('#sWo').textContent=ids.filter(w=>s.wo[w]>=7).length+' / '+ids.length;$('#sTok').textContent=fmt(s.tok);$('#sEv').textContent=idx+' / '+EV.length;$('#sWarn').textContent=s.warn;$('#sVault').textContent=s.vault;
+ if(MODE==='session'){$('#sWo').textContent=Object.values(s.files).filter(f=>f.w).length;$('#sTok').textContent=s.runs}
+ else{$('#sWo').textContent=ids.filter(w=>s.wo[w]>=7).length+' / '+ids.length;$('#sTok').textContent=fmt(s.tok)}
+ $('#sEv').textContent=idx+' / '+EV.length;$('#sWarn').textContent=s.warn;$('#sVault').textContent=MODE==='session'?s.agents:s.vault;
  const sc=$('#scrub');sc.max=EV.length;sc.value=idx;
- const cur=EV[idx-1];$('#now').innerHTML=cur?`${esc(cur.msg)}<small>${tm(cur.t)} · ${esc(N[cur.from].name)} to ${esc(N[cur.to].name)}</small>`:'Press Play to run the swarm';
+ const cur=EV[idx-1];$('#now').innerHTML=cur?`${esc(cur.msg)}<small>${tm(cur.t)} · ${esc(nm(cur.from))} to ${esc(nm(cur.to))}</small>`:UI[MODE].idle;
  gl&&gl.paint(s);renderLog();renderDetail(s);renderWO(s)}
 function step(){if(idx>=EV.length){setPlay(false);return}const e=EV[idx++];gl&&gl.pulse(e);render()}
 function setPlay(v){clearInterval(timer);const b=$('#play');if(v){if(idx>=EV.length)idx=0;timer=setInterval(step,1100/speed)}b.textContent=v?'Pause':'Play';b.setAttribute('aria-pressed',v)}
@@ -248,12 +299,13 @@ document.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{speed=+b.datase
 $('#scrub').oninput=e=>{setPlay(false);idx=+e.target.value;render()};
 $('#log').onclick=e=>{const li=e.target.closest('li[data-k]');if(li){sel=EV[+li.dataset.k].from;render()}};
 $('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const f=b.dataset.f;filt.has(f)?filt.delete(f):filt.add(f);b.setAttribute('aria-pressed',filt.has(f));renderLog()};
-function norm(a){let t=0;return a.map((e,i)=>{if(!e||!N[e.from]||!N[e.to])throw Error(`Event ${i+1}: unknown node id.`);t+=Math.max(0,~~e.dt)||10;return{from:e.from,to:e.to,sev:['info','ok','warn','crit'].includes(e.sev)?e.sev:'info',msg:String(e.msg??''),tok:Math.max(0,~~e.tok),wo:String(e.wo??'None'),stage:Math.min(7,Math.max(0,~~e.stage)),t}})}
+function norm(a){let t=0;return a.map((e,i)=>{if(!e||!N[e.from]||!N[e.to])throw Error(`Event ${i+1}: unknown node id.`);t+=Math.max(0,~~e.dt)||10;return{from:e.from,to:e.to,sev:['info','ok','warn','crit'].includes(e.sev)?e.sev:'info',msg:String(e.msg??''),tok:Math.max(0,~~e.tok),wo:String(e.wo??'None'),stage:Math.min(7,Math.max(0,~~e.stage)),file:String(e.file||''),cat:String(e.cat||''),t}})}
 $('#load').onclick=()=>{const out=$('#err');try{const a=JSON.parse($('#js').value);if(!Array.isArray(a)||!a.length)throw Error('Paste a non-empty array of events.');EV=norm(a);idx=0;setPlay(false);out.textContent=`Loaded ${EV.length} events.`;render()}catch(x){out.textContent=x.message}};
 $('#reset').onclick=()=>{EV=build();idx=0;setPlay(false);$('#err').textContent='';render()};
 /* ---------- data sources: Supabase (via your connector) > local serve.py > sample ---------- */
 const SB='YOUR_SUPABASE_PROJECT_REF'; // your Supabase project ref, for live viewing through the Supabase connector
-let live=false,source='sample',stopWatch=null,lastKey='',desk=null,alertsOn=false,proj='';
+let live=false,source='sample',stopWatch=null,lastKey='',desk=null,alertsOn=false,proj='',mcpApi=null,localTimer=0;
+const sbProjects=new Map(),lcProjects=new Map();
 const cu=n=>window.claude&&window.claude.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
 function setMode(t,on){$('#mode span').textContent=t;$('#mode').classList.toggle('on',!!on)}
 function rowsFrom(p){
@@ -263,44 +315,155 @@ function rowsFrom(p){
  if(a<0||b<a)return[];try{const r=JSON.parse(body.slice(a,b+1));return Array.isArray(r)?r:[]}catch(e){return[]}}
 function ingest(list,label){
  const key=list.length?list[list.length-1].key+'|'+list.length:'';
- if(key===lastKey)return;const fresh=live;lastKey=key;
+ if(key===lastKey){setMode(label,true);return}const fresh=live;lastKey=key;
  let a;try{a=norm(list)}catch(e){return}
  if(!live){live=true;EV=[];idx=0}
  setMode(label,true);
  if(fresh&&alertsOn&&desk){const known=EV.length;a.slice(known).filter(e=>e.sev==='crit').forEach(e=>desk.notification.show({body:('Critical: '+e.msg).slice(0,300)}).catch(()=>{}))}
  const atEnd=idx>=EV.length;EV=a;if(idx>EV.length)idx=EV.length;render();if(atEnd&&idx<EV.length)setPlay(true)}
+const clock=()=>new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'});
+function stopSources(){if(stopWatch){try{stopWatch()}catch(e){}stopWatch=null}clearTimeout(localTimer);localTimer=0}
+function fillPicker(){
+ const all=[...[...sbProjects].map(([n,t])=>({v:'sb:'+n,l:n+' · swarm',t})),...[...svProjects].map(([n,t])=>({v:'sv:'+n,l:n+' · swarm (local logs)',t})),...[...lcProjects].map(([n,t])=>({v:'lc:'+n,l:n+' · Claude activity',t}))].sort((a,b)=>b.t-a.t);
+ const sel=$('#proj');sel.innerHTML=all.map(o=>`<option value="${esc(o.v)}">${esc(o.l)}</option>`).join('');
+ $('#projWrap').hidden=!all.length;if(!all.length)return;
+ let want=proj||(()=>{try{return localStorage.getItem('swarm-proj2')}catch(e){return null}})();
+ if(!all.some(o=>o.v===want))want=all[0].v;sel.value=want;if(want!==proj)choose(want)}
+function choose(v){proj=v;try{localStorage.setItem('swarm-proj2',v)}catch(e){}stopSources();lastKey='';live=false;setPlay(false);
+ const name=v.slice(3),kind=v.slice(0,2);EV=[];idx=0;if(kind==='lc')setAgents([]);useGraph(kind==='lc'?'session':'swarm');render();
+ if(kind==='sb'){source='supabase';watchSb(name)}else if(kind==='sv'){source='serve';pollServe(name)}else{source='activity';pollLocal(name)}}
+$('#proj').onchange=e=>choose(e.target.value);
+
+/* swarm projects, from Supabase through the viewer's Supabase connector */
 function sbRows(rows){rows=rows.filter(r=>N[r.src]&&N[r.dst]).reverse();let prev=null;
  return rows.map(r=>{const t=+r.t,o={from:r.src,to:r.dst,sev:r.sev,msg:r.msg,wo:r.wo,stage:r.stage,tok:r.tok,dt:prev==null?0:Math.max(1,t-prev),key:r.uid};prev=t;return o})}
 const sqlStr=v=>"'"+String(v).replace(/'/g,"''")+"'";
-async function watchSb(mcp){
- if(stopWatch){try{stopWatch()}catch(e){}stopWatch=null}
- const q=`select uid, extract(epoch from ts)::bigint as t, src, dst, sev, msg, wo, stage, tok from public.swarm_events where project = ${sqlStr(proj)} order by ts desc limit 800`;
- const h=await mcp.watchTool('Supabase','execute_sql',{project_id:SB,query:q},ev=>{
-  if(ev.type==='data'){ingest(sbRows(rowsFrom(ev.result&&ev.result.payload)),`Live from Supabase · ${proj} · updated ${new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'})}`)}
-  else if(ev.type==='error'){setMode('Supabase is not answering (a free project pauses after a week idle; restore it in Supabase). Showing what was loaded.',false)}
+async function watchSb(name){
+ const q=`select uid, extract(epoch from ts)::bigint as t, src, dst, sev, msg, wo, stage, tok from public.swarm_events where project = ${sqlStr(name)} order by ts desc limit 800`;
+ const h=await mcpApi.watchTool('Supabase','execute_sql',{project_id:SB,query:q},ev=>{
+  if(proj!=='sb:'+name)return;
+  if(ev.type==='data')ingest(sbRows(rowsFrom(ev.result&&ev.result.payload)),`Live from Supabase · ${name} · updated ${clock()}`);
+  else if(ev.type==='error')setMode('Supabase is not answering (a free project pauses after a week idle; restore it in Supabase). Showing what was loaded.',false)
  },{refetchInterval:4000});
- stopWatch=typeof h==='function'?h:()=>{h&&(h.stop||h.unsubscribe||h.close)&&(h.stop||h.unsubscribe||h.close).call(h)}}
+ const stop=typeof h==='function'?h:()=>{h&&(h.stop||h.unsubscribe||h.close)&&(h.stop||h.unsubscribe||h.close).call(h)};
+ if(proj==='sb:'+name)stopWatch=stop;else{try{stop()}catch(e){}}}
 async function startSupabase(){
  if(SB.startsWith('YOUR_'))return false;
- const mcp=await cu('mcp');if(!mcp)return false;
- const q="select project, max(ts) as last, count(*) as n from public.swarm_events group by project order by last desc limit 30";
+ mcpApi=await cu('mcp');if(!mcpApi)return false;
+ const q="select project, extract(epoch from max(ts))::bigint as last from public.swarm_events group by project order by last desc limit 30";
  let first=true;
- await mcp.watchTool('Supabase','execute_sql',{project_id:SB,query:q},async ev=>{
-  if(ev.type==='error'){if(first){first=false;setMode('Could not reach Supabase through your connector. Using local logs if serve.py is running.',false);poll()}return}
+ await mcpApi.watchTool('Supabase','execute_sql',{project_id:SB,query:q},ev=>{
+  if(ev.type==='error'){if(first){first=false;if(!lcProjects.size)setMode('Could not reach Supabase through your connector.',false)}return}
   if(ev.type!=='data')return;
-  const ps=rowsFrom(ev.result&&ev.result.payload).map(r=>String(r.project||'')).filter(Boolean);
-  const sel=$('#proj'),cur=sel.value;
-  sel.innerHTML=ps.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('');
-  $('#projWrap').hidden=!ps.length;
-  if(!ps.length){if(first)setMode('Connected to Supabase. No swarm runs logged yet, so this is the sample run.',false);first=false;return}
-  let want=cur||(()=>{try{return localStorage.getItem('swarm-proj')}catch(e){return null}})();
-  if(!ps.includes(want))want=ps[0];sel.value=want;
-  if(want!==proj){proj=want;source='supabase';watchSb(mcp)}
-  first=false},{refetchInterval:30000});
- $('#proj').onchange=e=>{proj=e.target.value;try{localStorage.setItem('swarm-proj',proj)}catch(x){}lastKey='';live=false;watchSb(mcp)};
+  sbProjects.clear();for(const r of rowsFrom(ev.result&&ev.result.payload)){const n=String(r.project||'');if(n)sbProjects.set(n,(+r.last||0)*1000)}
+  if(first&&!sbProjects.size&&!lcProjects.size&&!svProjects.size)setMode('Connected. Nothing logged yet, so this is the sample run.',false);
+  first=false;fillPicker()},{refetchInterval:30000});
  return true}
-async function poll(){if(source==='supabase')return;try{const r=await fetch('/api/events',{cache:'no-store'});if(!r.ok)throw 0;const a=await r.json();source='local';
- ingest(a.map((e,i)=>({...e,key:e.uid||String(i)})),'Live from local logs (serve.py).');setTimeout(poll,2000)}catch(e){if(source==='local')setTimeout(poll,4000)}}
+
+/* every Claude Code project: the global activity hook + folder watcher write ~/.claude-activity.
+   Read through the desktop app's file access, or through tools/serve.py for anyone running the kit */
+const ACT='~/.claude-activity';
+const ACT_LABEL={read:'Read',edit:'Edited',run:'Ran',search:'Searched',web:'Web',agent:'Started subagent',mcp:'Used',other:'Used'};
+const CHANGE_LABEL={created:'Created',modified:'Changed',deleted:'Deleted',bulk:''};
+function agentsIn(recs){const seen=[];for(const r of recs){const a=r&&(r.event==='SubagentStart'||r.event==='SubagentStop'?r.target:r.agent);if(a&&typeof a==='string'){const i=seen.indexOf(a);if(i>=0)seen.splice(i,1);seen.push(a)}}return seen}
+function actEvents(recs){const out=[],hookEdit={};let prev=null;
+ for(const r of recs)if(r&&r.event==='PostToolUse'&&r.cat==='edit'&&r.target)(hookEdit[r.target]=hookEdit[r.target]||[]).push(Date.parse(r.ts)/1000);
+ const ag=a=>N['ag:'+a]?'ag:'+a:'agent';
+ for(const r of recs){if(!r||typeof r!=='object')continue;const t=Math.floor(Date.parse(r.ts)/1000);let e=null;
+  if(r.cat==='prompt')e={from:'you',to:'claude',sev:'info',msg:'New prompt'};
+  else if(r.cat==='stop')e={from:'claude',to:'you',sev:'ok',msg:'Claude finished'};
+  else if(r.event==='SubagentStart')e={from:'agent',to:ag(r.target),sev:'info',msg:'Subagent started: '+(r.target||'agent')};
+  else if(r.event==='SubagentStop')e={from:ag(r.target),to:'claude',sev:'ok',msg:'Subagent finished: '+(r.target||'agent')};
+  else if(r.event==='FileChange'){
+   if(r.change!=='deleted'&&r.change!=='bulk'&&(hookEdit[r.target]||[]).some(h=>Math.abs(h-t)<=8))continue; // Claude Code already reported this edit
+   e={from:'ext',to:'edit',sev:r.change==='deleted'?'warn':'info',msg:r.change==='bulk'?String(r.target||'Many files changed'):`${CHANGE_LABEL[r.change]||'Changed'} ${r.target||''} (outside Claude Code)`,file:r.change==='bulk'?'':String(r.target||''),cat:'edit'}}
+  else if(r.event==='PostToolUse'){const c=['read','edit','run','search','web','agent','mcp'].includes(r.cat)?r.cat:'mcp',from=r.agent&&c!=='agent'?ag(r.agent):'claude';
+   e={from,to:c,sev:r.ok===false?'warn':'ok',msg:`${ACT_LABEL[r.cat]||'Used'} ${r.target||r.tool||''}`.trim(),file:(c==='read'||c==='edit')?String(r.target||''):'',cat:c}}
+  if(!e||!Number.isFinite(t))continue;e.dt=prev==null?0:Math.max(1,t-prev);prev=t;e.key=String(r.ts)+'#'+out.length;out.push(e)}
+ return out}
+const viaHttp=()=>!(desk&&desk.fs);
+const jsonl=f=>f.isFile&&f.name.endsWith('.jsonl');
+async function actList(){
+ if(!viaHttp()){const out=[];for(const e of await desk.fs.readdir(ACT)){if(!e.isDirectory)continue;let t=0;
+   try{const fs=(await desk.fs.readdir(ACT+'/'+e.name)).filter(jsonl).map(f=>f.name).sort();if(fs.length)t=(await desk.fs.stat(ACT+'/'+e.name+'/'+fs[fs.length-1])).mtimeMs;else continue}catch(x){continue}
+   out.push({name:e.name,last:t})}return out}
+ const r=await fetch('/api/activity/projects',{cache:'no-store'});if(!r.ok)throw Error('ENOENT');return r.json()}
+async function actRead(name){
+ if(!viaHttp()){const dir=ACT+'/'+name,fs=(await desk.fs.readdir(dir)).filter(jsonl).map(f=>f.name).sort().slice(-2);let lines=[];
+  for(const f of fs)lines=lines.concat((await desk.fs.readFile(dir+'/'+f,'utf8')).split('\n'));
+  const recs=[];for(const l of lines.slice(-1500)){if(!l.trim())continue;try{recs.push(JSON.parse(l))}catch(e){}}return recs}
+ const r=await fetch('/api/activity?project='+encodeURIComponent(name),{cache:'no-store'});return r.ok?r.json():[]}
+let scanning=false;
+async function scanLocal(){if(scanning)return;scanning=true;
+ const tick=async()=>{
+  try{const list=await actList();lcProjects.clear();for(const p of list)if(p&&p.name)lcProjects.set(String(p.name),+p.last||0);
+   fillPicker();if(!lcProjects.size&&!sbProjects.size&&!svProjects.size)setMode('Claude activity is on. It appears here the next time Claude works in a project.',false)}
+  catch(x){if(!sbProjects.size&&!svProjects.size)setMode(String(x.message).startsWith('ENOENT')?'No Claude activity yet. Run Install-Activity from the swarm kit once, then use Claude Code.':'Could not read Claude activity: '+x.message,false)}
+  setTimeout(tick,15000)};
+ tick()}
+async function pollLocal(name){if(proj!=='lc:'+name)return;
+ try{const recs=await actRead(name);if(proj!=='lc:'+name)return;setAgents(agentsIn(recs));
+  ingest(actEvents(recs).slice(-800),`Live Claude activity · ${name} · updated ${clock()}`)}
+ catch(x){if(proj==='lc:'+name)setMode('Could not read '+name+': '+x.message,false)}
+ if(proj==='lc:'+name)localTimer=setTimeout(()=>pollLocal(name),2000)}
+
+/* watched folders: edit ~/.claude-activity/watch.json from the app */
+function watchDesktop(){const CFG=ACT+'/watch.json',LOCK=ACT+'/watch.lock';
+ const list=async()=>{try{return JSON.parse(await desk.fs.readFile(CFG,'utf8')).folders||[]}catch(e){return[]}};
+ const running=async()=>{try{return Date.now()-(await desk.fs.stat(LOCK)).mtimeMs<15000}catch(e){return false}};
+ const save=async f=>{await desk.fs.mkdir(ACT,{recursive:true}).catch(()=>{});await desk.fs.writeFile(CFG,JSON.stringify({folders:f},null,2),'utf8')};
+ const start=async()=>{if(!(await desk.fs.exists(ACT+'/watch.py')))return'Run Install-Activity from the swarm kit once, with a folder, to set up the watcher.';
+  const win=(await desk.os.platform())==='win32';
+  try{await desk.childProcess.exec(win?'start "" pythonw "%USERPROFILE%\\.claude-activity\\watch.py"':'nohup python3 "$HOME/.claude-activity/watch.py" >/dev/null 2>&1 &')}catch(e){return'Could not start the watcher: '+e.message}return''};
+ return{async state(){return{folders:await list(),running:await running()}},
+  async add(p){p=p.trim().replace(/^"|"$/g,'');let ok=false;try{ok=(await desk.fs.stat(p)).isDirectory}catch(e){}
+   if(!ok)return Object.assign(await this.state(),{error:'Folder not found: '+p});
+   const f=await list();if(!f.includes(p)){f.push(p);await save(f)}let error='';if(!(await running()))error=await start();return Object.assign(await this.state(),{error})},
+  async remove(p){await save((await list()).filter(x=>x!==p));return this.state()},
+  async start(){const error=await start();return Object.assign(await this.state(),{error})}}}
+function watchHttp(){const post=async b=>{const r=await fetch('/api/watch',{method:'POST',headers:{'Content-Type':'application/json','X-Swarm':'1'},body:JSON.stringify(b)});return r.json()};
+ return{async state(){const r=await fetch('/api/watch',{cache:'no-store'});return r.json()},add:p=>post({action:'add',path:p}),remove:p=>post({action:'remove',path:p}),start:()=>post({action:'start'})}}
+let HOME_DIR=null;
+async function homeDir(){if(HOME_DIR)return HOME_DIR;let h='';
+ try{if(desk.os&&typeof desk.os.homedir==='function')h=String(await desk.os.homedir()||'')}catch(e){}
+ if(!h)try{const win=(await desk.os.platform())==='win32',r=await desk.childProcess.exec(win?'echo %USERPROFILE%':'echo $HOME');h=String((r&&(r.stdout??r))||'').trim()}catch(e){}
+ HOME_DIR=/^([A-Za-z]:[\\/]|\/)/.test(h)?h:'~';return HOME_DIR}
+function dirsDesktop(){const sep=p=>/\\/.test(p)&&!/\//.test(p)?'\\':'/';
+ return async p=>{p=p||await homeDir();if(p==='~'||/^~[\\/]/.test(p)){const h=await homeDir();if(h!=='~')p=h+p.slice(1)}let dirs=[];try{dirs=(await desk.fs.readdir(p)).filter(e=>e.isDirectory&&!/^[.$]/.test(e.name)).map(e=>e.name).sort((a,b)=>a.localeCompare(b))}catch(e){}
+  const s=sep(p),t=p.replace(/[\\/]+$/,''),k=Math.max(t.lastIndexOf('/'),t.lastIndexOf('\\'));
+  const parent=t==='~'||k<0?'':(k===0?'/':t.slice(0,k)+(/^[A-Za-z]:$/.test(t.slice(0,k))?'\\':''));
+  return{path:p,parent,dirs:dirs.slice(0,500),join:n=>t+s+n}}}
+function dirsHttp(){return async p=>{const r=await(await fetch('/api/dirs?path='+encodeURIComponent(p||''),{cache:'no-store'})).json();
+  const s=/\\/.test(r.path)?'\\':'/';r.join=n=>r.path.replace(/[\\/]+$/,'')+s+n;return r}}
+let dirsApi=null;
+async function browseTo(p){const r=await dirsApi(p);$('#brPath').textContent=r.path;$('#brUp').disabled=!r.parent;$('#brUp').onclick=()=>browseTo(r.parent);
+ $('#brUse').onclick=async()=>{$('#browser').hidden=true;const st=await watchApi.add(r.path);renderWatch(st);setTimeout(async()=>{try{renderWatch(await watchApi.state())}catch(e){}},3500)};
+ const ul=$('#brList');ul.textContent='';
+ if(!r.dirs.length){const li=document.createElement('li');li.textContent='No subfolders here.';ul.append(li)}
+ for(const n of r.dirs){const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent='📁 '+n;b.style.cssText='width:100%;text-align:left;border:0;background:none';b.onclick=()=>browseTo(r.join(n));li.append(b);ul.append(li)}}
+let watchApi=null;
+function renderWatch(st,msg){if(!st)return;const ul=$('#watchList');ul.textContent='';
+ for(const f of st.folders||[]){const li=document.createElement('li'),sp=document.createElement('span'),b=document.createElement('button');sp.textContent=f;b.textContent='Remove';b.type='button';b.onclick=async()=>renderWatch(await watchApi.remove(f));li.append(sp,b);ul.append(li)}
+ if(!(st.folders||[]).length){const li=document.createElement('li');li.textContent='No folders yet. Add one below.';ul.append(li)}
+ const s=$('#watchStatus');s.textContent='';
+ if(msg||st.error){s.textContent=msg||st.error;return}
+ if(!(st.folders||[]).length)return;
+ if(st.running)s.textContent='Watcher is running. New folders are picked up within about 10 seconds.';
+ else{s.textContent='The watcher is not running. ';const b=document.createElement('button');b.type='button';b.textContent='Start watcher';b.onclick=async()=>{b.disabled=true;renderWatch(await watchApi.start())};s.append(b)}}
+async function startWatchPanel(api,dirs){watchApi=api;dirsApi=dirs;$('#watchBand').hidden=false;
+ $('#watchBrowse').onclick=()=>{$('#browser').hidden=false;browseTo($('#watchPath').value.trim().replace(/^"|"$/g,'')||'')};$('#brClose').onclick=()=>{$('#browser').hidden=true};
+ $('#watchForm').onsubmit=async e=>{e.preventDefault();const v=$('#watchPath').value;if(!v.trim())return;try{const st=await watchApi.add(v);if(!st.error)$('#watchPath').value='';renderWatch(st);setTimeout(async()=>{try{renderWatch(await watchApi.state())}catch(e){}},3500)}catch(x){renderWatch({folders:[]},'Could not add the folder: '+x.message)}};
+ const tick=async()=>{try{renderWatch(await watchApi.state())}catch(e){}setTimeout(tick,10000)};tick()}
+
+/* this folder's own swarm logs, through tools/serve.py */
+const svProjects=new Map();
+async function startServe(){if(!location.protocol.startsWith('http'))return;
+ try{const r=await fetch('/api/info',{cache:'no-store'});if(!r.ok)return;const i=await r.json();
+  if(i.swarm){svProjects.set(String(i.project||'this project'),Date.now());fillPicker()}
+  scanLocal();startWatchPanel(watchHttp(),dirsHttp())}catch(e){}}
+async function pollServe(name){if(proj!=='sv:'+name)return;
+ try{const r=await fetch('/api/events',{cache:'no-store'});if(r.ok){const a=await r.json();if(proj==='sv:'+name)ingest(a.map((e,i)=>({...e,key:e.uid||String(i)})),`Live from local logs · ${name} · updated ${clock()}`)}}catch(e){}
+ if(proj==='sv:'+name)localTimer=setTimeout(()=>pollServe(name),2000)}
 function drawIcon(){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
  const g=x.createRadialGradient(128,128,10,128,128,128);g.addColorStop(0,'#0d3346');g.addColorStop(1,'#02080d');x.fillStyle=g;x.beginPath();x.arc(128,128,124,0,7);x.fill();
  x.strokeStyle='rgba(53,224,255,.55)';x.lineWidth=4;const pts=[0,1,2,3,4].map(i=>[128+78*Math.cos(i*1.2566-1.57),128+78*Math.sin(i*1.2566-1.57)]);
@@ -309,13 +472,21 @@ function drawIcon(){const c=document.createElement('canvas');c.width=c.height=25
  pts.forEach(p=>dot(p[0],p[1],13,'#35e0ff'));dot(128,128,26,'#ff2e7e');return c.toDataURL('image/png')}
 async function startDesktop(){const d=await cu('desktop');if(!d)return;
  if(d.window){desk=d;d.app.dock.setIcon(drawIcon()).catch(()=>{});d.window.setOptions({width:1440,height:920,minWidth:720,minHeight:560,backgroundColor:'#030a10'}).catch(()=>{});
-  const st=await d.permissions.state('notifications').catch(()=>'unavailable');
+  const perm=n=>d.permissions.state(n).catch(()=>'unavailable');
+  const fa=await perm('full-access');
+  if(fa==='granted'){scanLocal();startWatchPanel(watchDesktop(),dirsDesktop())}
+  else{const b=$('#activity');b.hidden=false;b.textContent=fa==='denied'?'Claude activity is off: manage':'Show Claude activity from this PC';
+   b.onclick=async()=>{try{if((await perm('full-access'))==='denied')await d.permissions.manage();const r=await d.permissions.request(['full-access']);const g=r&&r['full-access'];
+    if(g==='granted'){b.hidden=true;scanLocal();startWatchPanel(watchDesktop(),dirsDesktop())}else setMode('File access was not granted ('+g+'), so Claude activity cannot be shown. Try again, or check the app\'s Permissions.',false)}
+    catch(e){setMode('Could not turn on Claude activity: '+e.message,false)}}}
+  const st=await perm('notifications');
   if(st==='granted')alertsOn=true;else if(st==='prompt'||st==='denied'){const b=$('#alerts');b.hidden=false;b.textContent=st==='denied'?'Alerts are off: manage':'Turn on alerts for critical findings';
    b.onclick=async()=>{try{if(st==='denied')await d.permissions.manage();const r=await d.permissions.request(['notifications']);alertsOn=r.notifications==='granted';b.hidden=alertsOn}catch(e){}}}}
  else if(d.install&&(await d.install.state().catch(()=>'unavailable'))==='available'){const b=$('#install');b.hidden=false;b.onclick=()=>d.install.request().then(r=>{if(r==='installed')b.hidden=true}).catch(()=>{})}}
 render();
 startDesktop();
-startSupabase().then(ok=>{if(!ok&&location.protocol.startsWith('http'))poll()});
+startSupabase();
+startServe();
 }
 </script>
 </body></html>
